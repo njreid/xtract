@@ -5,6 +5,7 @@
   "description": "Extract web pages to markdown with media assets in a convenient zipfile",
   "permissions": [
     "activeTab",
+    "scripting",
     "downloads",
     "storage"
   ],
