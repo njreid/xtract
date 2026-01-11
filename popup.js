@@ -4,38 +4,65 @@ document.getElementById('extract-btn').addEventListener('click', async () => {
   // Get the active tab
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
-  if (tab.id) {
-    // Inject scripts and trigger extraction
-    try {
-      await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        files: ['lib/jszip.min.js']
-      });
+  if (!tab || !tab.id) {
+    alert('No active tab found');
+    return;
+  }
 
-      await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        files: ['lib/dom-to-semantic-markdown.js']
-      });
+  // Check if URL is restricted
+  if (tab.url && (
+    tab.url.startsWith('chrome://') ||
+    tab.url.startsWith('chrome-extension://') ||
+    tab.url.startsWith('edge://') ||
+    tab.url.startsWith('about:')
+  )) {
+    alert('Cannot extract from browser internal pages');
+    return;
+  }
 
-      await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        files: ['content.js']
-      });
+  try {
+    console.log('Injecting scripts into tab:', tab.id);
 
-      await chrome.scripting.insertCSS({
-        target: { tabId: tab.id },
-        files: ['toast.css']
-      });
+    // Inject JSZip
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ['lib/jszip.min.js']
+    });
+    console.log('JSZip injected');
 
-      // Send message to start extraction
-      await chrome.tabs.sendMessage(tab.id, { action: 'extract' });
+    // Inject dom-to-semantic-markdown
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ['lib/dom-to-semantic-markdown.js']
+    });
+    console.log('dom-to-semantic-markdown injected');
 
-      // Close popup
-      window.close();
-    } catch (error) {
-      console.error('Error:', error);
-      alert('Error extracting page. Make sure you have permission to access this page.');
-    }
+    // Inject content script
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ['content.js']
+    });
+    console.log('content.js injected');
+
+    // Inject CSS
+    await chrome.scripting.insertCSS({
+      target: { tabId: tab.id },
+      files: ['toast.css']
+    });
+    console.log('toast.css injected');
+
+    // Wait a moment for scripts to initialize
+    await new Promise(resolve => setTimeout(resolve, 100));
+
+    // Send message to start extraction
+    console.log('Sending extract message');
+    await chrome.tabs.sendMessage(tab.id, { action: 'extract' });
+
+    // Close popup
+    window.close();
+  } catch (error) {
+    console.error('Injection error:', error);
+    alert(`Error: ${error.message}\n\nCheck console for details.`);
   }
 });
 

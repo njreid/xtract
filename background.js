@@ -16,17 +16,21 @@ chrome.commands.onCommand.addListener(async (command) => {
 // Function to inject content script and trigger extraction
 async function extractPage(tabId) {
   try {
-    // Inject the content script if not already injected
+    console.log('Background: Injecting scripts into tab:', tabId);
+
+    // Inject JSZip
     await chrome.scripting.executeScript({
       target: { tabId: tabId },
       files: ['lib/jszip.min.js']
     });
 
+    // Inject dom-to-semantic-markdown
     await chrome.scripting.executeScript({
       target: { tabId: tabId },
       files: ['lib/dom-to-semantic-markdown.js']
     });
 
+    // Inject content script
     await chrome.scripting.executeScript({
       target: { tabId: tabId },
       files: ['content.js']
@@ -38,9 +42,13 @@ async function extractPage(tabId) {
       files: ['toast.css']
     });
 
+    // Wait a moment for scripts to initialize
+    await new Promise(resolve => setTimeout(resolve, 100));
+
     // Send message to start extraction
+    console.log('Background: Sending extract message');
     await chrome.tabs.sendMessage(tabId, { action: 'extract' });
   } catch (error) {
-    console.error('Error injecting content script:', error);
+    console.error('Background: Error injecting content script:', error);
   }
 }

@@ -1,5 +1,13 @@
 // Content script for Xtract - extracts page to markdown with media
 
+// Prevent multiple injections
+if (window.xtractLoaded) {
+  console.log('Xtract content script already loaded');
+} else {
+  window.xtractLoaded = true;
+  console.log('Xtract content script loading...');
+}
+
 // Toast UI functions
 let toastElement = null;
 
@@ -286,10 +294,13 @@ async function generateZip(markdown, mediaFiles, pageTitle) {
 // Main extraction function
 async function extractPage() {
   try {
+    console.log('Xtract: Starting extraction...');
     showToast('Extracting DOM...');
 
     // Load configuration
+    console.log('Xtract: Loading config...');
     const config = await loadConfig();
+    console.log('Xtract: Config loaded:', config);
 
     // Find root element
     const root = findRootElement(config);
@@ -325,10 +336,16 @@ async function extractPage() {
 }
 
 // Listen for messages from background script
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message.action === 'extract') {
-    extractPage();
-    sendResponse({ status: 'started' });
-  }
-  return true;
-});
+if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    console.log('Content script received message:', message);
+    if (message.action === 'extract') {
+      extractPage();
+      sendResponse({ status: 'started' });
+    }
+    return true;
+  });
+  console.log('Xtract: Message listener registered');
+} else {
+  console.error('Xtract: chrome.runtime.onMessage not available');
+}
