@@ -58,12 +58,24 @@
     </ol>
 
     <h2>Code Blocks</h2>
-    <p>Here's a code block using the <code>code-block</code> class:</p>
+    <p>Here's a code block using the <code>code-block</code> class with language decoration:</p>
 
-    <div class="code-block">function greet(name) {
+    <div class="code-block">
+      <div class="code-block-decoration">
+        <span>JavaScript</span>
+      </div>function greet(name) {
   console.log(`Hello, ${name}!`);
   return true;
 }</div>
+
+    <p>Here's a Python code block:</p>
+
+    <div class="code-block">
+      <div class="code-block-decoration">
+        <span>Python</span>
+      </div>def greet(name):
+    print(f"Hello, {name}!")
+    return True</div>
 
     <h2>Images</h2>
     <p>Here's an example image (placeholder from placeholder.com):</p>
@@ -127,7 +139,9 @@
         <ul>
           <li>The markdown file is named "Xtract Test Page.md"</li>
           <li>It contains proper markdown formatting</li>
-          <li>Code blocks use triple backticks</li>
+          <li>Code blocks use triple backticks with language identifiers (e.g., <code>```javascript</code>)</li>
+          <li>Language is on the same line as opening backticks with no space</li>
+          <li>JavaScript and Python code blocks are properly formatted</li>
           <li>Inline code uses single backticks</li>
           <li>The test image is included with a simplified name like "0_test+image.png"</li>
         </ul>

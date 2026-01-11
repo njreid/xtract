@@ -103,23 +103,75 @@ function removeExcludedElements(root, excludeSelectors) {
   });
 }
 
+// Store code blocks for later replacement
+const codeBlockMap = new Map();
+let codeBlockCounter = 0;
+
 // Preprocess DOM for markdown conversion
 function preprocessDOM(root, codeBlockClass) {
   // Clone to avoid modifying original DOM
   const clone = root.cloneNode(true);
 
+  // Clear code block map for this extraction
+  codeBlockMap.clear();
+  codeBlockCounter = 0;
+
   // Mark code block divs for proper conversion
   const codeBlocks = clone.querySelectorAll(`.${codeBlockClass}`);
   codeBlocks.forEach(block => {
-    // Wrap in a pre > code structure for proper markdown conversion
-    const pre = document.createElement('pre');
-    const code = document.createElement('code');
-    code.textContent = block.textContent;
-    pre.appendChild(code);
-    block.replaceWith(pre);
+    // Extract language from .code-block-decoration > span
+    let language = '';
+    const decorationDiv = block.querySelector('.code-block-decoration');
+    if (decorationDiv) {
+      const languageSpan = decorationDiv.querySelector('span');
+      if (languageSpan) {
+        language = languageSpan.textContent.trim().toLowerCase();
+      }
+      // Remove the decoration div from the block before extracting code
+      decorationDiv.remove();
+    }
+
+    // Get the actual code content (after removing decoration)
+    const codeContent = block.textContent.trim();
+
+    // Create a unique placeholder
+    const placeholder = `___XTRACT_CODE_BLOCK_${codeBlockCounter}___`;
+    codeBlockCounter++;
+
+    // Store the code block info
+    codeBlockMap.set(placeholder, {
+      language: language,
+      code: codeContent
+    });
+
+    // Replace the block with a paragraph containing the placeholder
+    const placeholderP = document.createElement('p');
+    placeholderP.textContent = placeholder;
+    block.replaceWith(placeholderP);
   });
 
   return clone;
+}
+
+// Post-process markdown to replace placeholders with properly formatted code blocks
+function postprocessMarkdown(markdown) {
+  let result = markdown;
+
+  // Replace each placeholder with a properly formatted code block
+  codeBlockMap.forEach((blockInfo, placeholder) => {
+    const { language, code } = blockInfo;
+
+    // Format: ```language\ncode\n```
+    // No space between ``` and language
+    const formattedBlock = language
+      ? `\`\`\`${language}\n${code}\n\`\`\``
+      : `\`\`\`\n${code}\n\`\`\``;
+
+    // Replace the placeholder (it will be in markdown as plain text)
+    result = result.replace(placeholder, formattedBlock);
+  });
+
+  return result;
 }
 
 // Convert DOM to markdown using dom-to-semantic-markdown
@@ -131,7 +183,11 @@ function convertToMarkdown(element) {
     }
 
     const markdown = htmlToSMD.convertElementToMarkdown(element);
-    return markdown;
+
+    // Post-process to replace placeholders with proper code block formatting
+    const processed = postprocessMarkdown(markdown);
+
+    return processed;
   } catch (error) {
     console.error('Error converting to markdown:', error);
     // Fallback to simple text extraction
