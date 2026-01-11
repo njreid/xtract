@@ -1,0 +1,334 @@
+// Content script for Xtract - extracts page to markdown with media
+
+// Toast UI functions
+let toastElement = null;
+
+function showToast(message, isError = false) {
+  if (!toastElement) {
+    toastElement = document.createElement('div');
+    toastElement.className = 'xtract-toast';
+    document.body.appendChild(toastElement);
+  }
+
+  toastElement.textContent = message;
+  toastElement.className = isError ? 'xtract-toast xtract-toast-error' : 'xtract-toast';
+  toastElement.style.display = 'block';
+}
+
+function hideToast(delay = 2000) {
+  setTimeout(() => {
+    if (toastElement) {
+      toastElement.style.display = 'none';
+    }
+  }, delay);
+}
+
+// Load configuration for current domain
+async function loadConfig() {
+  const hostname = window.location.hostname;
+
+  try {
+    const result = await chrome.storage.sync.get(['domains', 'defaults']);
+    const domains = result.domains || {};
+    const defaults = result.defaults || {
+      rootSelector: '#chat-history',
+      codeBlockClass: 'code-block',
+      excludeSelectors: []
+    };
+
+    // Check if there's a config for this domain
+    if (domains[hostname]) {
+      return { ...defaults, ...domains[hostname] };
+    }
+
+    return defaults;
+  } catch (error) {
+    console.error('Error loading config:', error);
+    return {
+      rootSelector: '#chat-history',
+      codeBlockClass: 'code-block',
+      excludeSelectors: []
+    };
+  }
+}
+
+// Find root element with fallback strategy
+function findRootElement(config) {
+  const selectors = [
+    config.rootSelector,
+    '#chat-history',
+    'main',
+    'article',
+    '[role="main"]',
+    '.content'
+  ];
+
+  for (const selector of selectors) {
+    try {
+      const element = document.querySelector(selector);
+      if (element) {
+        console.log(`Found root element using selector: ${selector}`);
+        return element;
+      }
+    } catch (e) {
+      // Invalid selector, continue
+    }
+  }
+
+  console.log('Using document.body as fallback');
+  return document.body;
+}
+
+// Remove excluded elements
+function removeExcludedElements(root, excludeSelectors) {
+  if (!excludeSelectors || excludeSelectors.length === 0) {
+    return;
+  }
+
+  excludeSelectors.forEach(selector => {
+    try {
+      const elements = root.querySelectorAll(selector);
+      elements.forEach(el => el.remove());
+    } catch (e) {
+      console.warn(`Invalid exclude selector: ${selector}`);
+    }
+  });
+}
+
+// Preprocess DOM for markdown conversion
+function preprocessDOM(root, codeBlockClass) {
+  // Clone to avoid modifying original DOM
+  const clone = root.cloneNode(true);
+
+  // Mark code block divs for proper conversion
+  const codeBlocks = clone.querySelectorAll(`.${codeBlockClass}`);
+  codeBlocks.forEach(block => {
+    // Wrap in a pre > code structure for proper markdown conversion
+    const pre = document.createElement('pre');
+    const code = document.createElement('code');
+    code.textContent = block.textContent;
+    pre.appendChild(code);
+    block.replaceWith(pre);
+  });
+
+  return clone;
+}
+
+// Convert DOM to markdown using dom-to-semantic-markdown
+function convertToMarkdown(element) {
+  try {
+    // Check if the library is loaded
+    if (typeof htmlToSMD === 'undefined' || typeof htmlToSMD.convertElementToMarkdown === 'undefined') {
+      throw new Error('dom-to-semantic-markdown library not loaded');
+    }
+
+    const markdown = htmlToSMD.convertElementToMarkdown(element);
+    return markdown;
+  } catch (error) {
+    console.error('Error converting to markdown:', error);
+    // Fallback to simple text extraction
+    return element.textContent || '';
+  }
+}
+
+// Extract media URLs from element
+function extractMediaUrls(element) {
+  const mediaUrls = new Set();
+
+  // Images
+  const images = element.querySelectorAll('img');
+  images.forEach(img => {
+    if (img.src && !img.src.startsWith('data:')) {
+      mediaUrls.add(img.src);
+    }
+    // Handle srcset
+    if (img.srcset) {
+      const srcsetUrls = img.srcset.split(',').map(s => s.trim().split(' ')[0]);
+      srcsetUrls.forEach(url => {
+        if (url && !url.startsWith('data:')) {
+          mediaUrls.add(url);
+        }
+      });
+    }
+  });
+
+  // Videos
+  const videos = element.querySelectorAll('video, video source');
+  videos.forEach(video => {
+    if (video.src && !video.src.startsWith('data:')) {
+      mediaUrls.add(video.src);
+    }
+  });
+
+  // Audio
+  const audios = element.querySelectorAll('audio, audio source');
+  audios.forEach(audio => {
+    if (audio.src && !audio.src.startsWith('data:')) {
+      mediaUrls.add(audio.src);
+    }
+  });
+
+  return Array.from(mediaUrls);
+}
+
+// Simplify filename according to pattern: <idx>_<lowercase_original_filename>.<fileext>
+function simplifyFilename(url, index) {
+  try {
+    const urlObj = new URL(url);
+    const pathname = urlObj.pathname;
+    const filename = pathname.split('/').pop() || 'file';
+
+    // Remove query params and get extension
+    const parts = filename.split('.');
+    const ext = parts.length > 1 ? parts.pop() : 'bin';
+    const name = parts.join('.') || 'file';
+
+    // Lowercase and sanitize
+    const sanitized = name.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+
+    return `${index}_${sanitized}.${ext.toLowerCase()}`;
+  } catch (error) {
+    return `${index}_file.bin`;
+  }
+}
+
+// Download media file as blob
+async function downloadMedia(url) {
+  try {
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+    const blob = await response.blob();
+    return blob;
+  } catch (error) {
+    console.error(`Error downloading ${url}:`, error);
+    return null;
+  }
+}
+
+// Collect all media files
+async function collectMedia(element, markdown) {
+  const mediaUrls = extractMediaUrls(element);
+  const mediaFiles = [];
+  const urlToFilename = new Map();
+
+  showToast(`Processing media (0/${mediaUrls.length})...`);
+
+  for (let i = 0; i < mediaUrls.length; i++) {
+    const url = mediaUrls[i];
+    const filename = simplifyFilename(url, i);
+
+    showToast(`Processing media (${i + 1}/${mediaUrls.length})...`);
+
+    const blob = await downloadMedia(url);
+    if (blob) {
+      mediaFiles.push({ filename, blob });
+      urlToFilename.set(url, filename);
+    }
+  }
+
+  // Update markdown to use new filenames
+  let updatedMarkdown = markdown;
+  urlToFilename.forEach((filename, url) => {
+    updatedMarkdown = updatedMarkdown.replace(new RegExp(url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), filename);
+  });
+
+  return { mediaFiles, markdown: updatedMarkdown };
+}
+
+// Sanitize page title for filename
+function sanitizeTitle(title) {
+  return title
+    .replace(/[/\\:*?"<>|]/g, '_')
+    .replace(/\s+/g, '_')
+    .substring(0, 100) || 'extracted';
+}
+
+// Generate and download zip file
+async function generateZip(markdown, mediaFiles, pageTitle) {
+  try {
+    showToast('Creating zip file...');
+
+    const zip = new JSZip();
+
+    // Add markdown file
+    const sanitizedTitle = sanitizeTitle(pageTitle);
+    zip.file(`${sanitizedTitle}.md`, markdown);
+
+    // Add media files
+    mediaFiles.forEach(({ filename, blob }) => {
+      zip.file(filename, blob);
+    });
+
+    // Generate zip blob
+    const zipBlob = await zip.generateAsync({ type: 'blob' });
+
+    // Trigger download
+    const downloadUrl = URL.createObjectURL(zipBlob);
+    const a = document.createElement('a');
+    a.href = downloadUrl;
+    a.download = `${sanitizedTitle}.zip`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(downloadUrl);
+
+    showToast('Extraction complete!');
+    hideToast();
+  } catch (error) {
+    console.error('Error generating zip:', error);
+    showToast('Error creating zip file', true);
+    hideToast(4000);
+  }
+}
+
+// Main extraction function
+async function extractPage() {
+  try {
+    showToast('Extracting DOM...');
+
+    // Load configuration
+    const config = await loadConfig();
+
+    // Find root element
+    const root = findRootElement(config);
+    if (!root) {
+      showToast('Could not find content to extract', true);
+      hideToast(4000);
+      return;
+    }
+
+    // Clone and preprocess
+    const processed = preprocessDOM(root, config.codeBlockClass);
+
+    // Remove excluded elements
+    removeExcludedElements(processed, config.excludeSelectors);
+
+    showToast('Converting to markdown...');
+
+    // Convert to markdown
+    let markdown = convertToMarkdown(processed);
+
+    // Collect media
+    const { mediaFiles, markdown: updatedMarkdown } = await collectMedia(root, markdown);
+
+    // Generate and download zip
+    const pageTitle = document.title || 'extracted';
+    await generateZip(updatedMarkdown, mediaFiles, pageTitle);
+
+  } catch (error) {
+    console.error('Error during extraction:', error);
+    showToast('Extraction failed: ' + error.message, true);
+    hideToast(4000);
+  }
+}
+
+// Listen for messages from background script
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.action === 'extract') {
+    extractPage();
+    sendResponse({ status: 'started' });
+  }
+  return true;
+});
