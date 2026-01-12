@@ -168,3 +168,10 @@ You'll know it's working when you see:
 3. Zip file downloads automatically
 4. Console shows all injection and processing steps
 5. No red errors in console
+
+### 11. Upload to Localhost
+
+The extension tries to upload the generated zip to `http://localhost:9809` before downloading.
+
+- **"Upload failed" toast**: This is normal if you don't have a server running on port 9809. It will fall back to standard download.
+- **Check Network tab**: You can see the POST request to `localhost:9809` in the Network tab of DevTools.

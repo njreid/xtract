@@ -327,12 +327,37 @@ async function generateZip(markdown, mediaFiles, pageTitle) {
 
     // Generate zip blob
     const zipBlob = await zip.generateAsync({ type: 'blob' });
+    const filename = `${sanitizedTitle}.zip`;
+
+    // Try to upload to localhost:9809
+    try {
+      showToast('Uploading to localhost:9809...');
+      const formData = new FormData();
+      formData.append('file', zipBlob, filename);
+
+      const response = await fetch('http://localhost:9809', {
+        method: 'POST',
+        body: formData
+      });
+
+      if (response.ok) {
+        showToast('Uploaded to localhost:9809 successfully!');
+        hideToast();
+        return;
+      } else {
+        console.warn('Upload failed with status:', response.status);
+        showToast('Upload failed, falling back to download...');
+      }
+    } catch (uploadError) {
+      console.warn('Upload to localhost:9809 failed:', uploadError);
+      showToast('Upload failed, falling back to download...');
+    }
 
     // Trigger download
     const downloadUrl = URL.createObjectURL(zipBlob);
     const a = document.createElement('a');
     a.href = downloadUrl;
-    a.download = `${sanitizedTitle}.zip`;
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
