@@ -40,7 +40,7 @@ async function loadConfig() {
     const domains = result.domains || {};
     const defaults = result.defaults || {
       rootSelector: '#chat-history',
-      codeBlockClass: 'code-block',
+      codeBlockSelector: '.code-block',
       excludeSelectors: []
     };
 
@@ -54,7 +54,7 @@ async function loadConfig() {
     console.error('Error loading config:', error);
     return {
       rootSelector: '#chat-history',
-      codeBlockClass: 'code-block',
+      codeBlockSelector: '.code-block',
       excludeSelectors: []
     };
   }
@@ -108,7 +108,7 @@ const codeBlockMap = new Map();
 let codeBlockCounter = 0;
 
 // Preprocess DOM for markdown conversion
-function preprocessDOM(root, codeBlockClass) {
+function preprocessDOM(root, codeBlockSelector) {
   // Clone to avoid modifying original DOM
   const clone = root.cloneNode(true);
 
@@ -116,8 +116,8 @@ function preprocessDOM(root, codeBlockClass) {
   codeBlockMap.clear();
   codeBlockCounter = 0;
 
-  // Mark code block divs for proper conversion
-  const codeBlocks = clone.querySelectorAll(`.${codeBlockClass}`);
+  // Mark code blocks for proper conversion
+  const codeBlocks = clone.querySelectorAll(codeBlockSelector);
   codeBlocks.forEach(block => {
     // Extract language from .code-block-decoration > span
     let language = '';
@@ -399,7 +399,7 @@ async function extractPage() {
     }
 
     // Clone and preprocess
-    const processed = preprocessDOM(root, config.codeBlockClass);
+    const processed = preprocessDOM(root, config.codeBlockSelector);
 
     // Remove excluded elements
     removeExcludedElements(processed, config.excludeSelectors);
