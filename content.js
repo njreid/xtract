@@ -405,8 +405,23 @@ async function extractPage() {
     // Collect media
     const { mediaFiles, markdown: updatedMarkdown } = await collectMedia(root, markdown);
 
+    // Determine page title
+    let pageTitle = document.title;
+    if (config.titleSelector) {
+      try {
+        const titleEl = document.querySelector(config.titleSelector);
+        if (titleEl) {
+           // Get text and remove punctuation (keep only alphanumeric and whitespace)
+           pageTitle = titleEl.textContent.replace(/[^\p{L}\p{N}\s]/gu, '').trim();
+           console.log(`Found title using selector '${config.titleSelector}': ${pageTitle}`);
+        }
+      } catch (e) {
+        console.warn('Invalid title selector:', e);
+      }
+    }
+    pageTitle = pageTitle || 'extracted';
+
     // Generate and download zip
-    const pageTitle = document.title || 'extracted';
     await generateZip(updatedMarkdown, mediaFiles, pageTitle);
 
   } catch (error) {

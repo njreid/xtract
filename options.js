@@ -37,6 +37,7 @@ function renderDomainList() {
     const detailsParts = [];
     if (config.rootSelector) detailsParts.push(`Root: ${config.rootSelector}`);
     if (config.codeBlockClass) detailsParts.push(`Code class: ${config.codeBlockClass}`);
+    if (config.titleSelector) detailsParts.push(`Title: ${config.titleSelector}`);
     if (config.excludeSelectors && config.excludeSelectors.length > 0) {
       detailsParts.push(`Excludes: ${config.excludeSelectors.length} selector(s)`);
     }
@@ -81,6 +82,7 @@ function showForm(isEdit = false, domain = null) {
     document.getElementById('domain').value = domain;
     document.getElementById('root-selector').value = config.rootSelector || '';
     document.getElementById('code-block-class').value = config.codeBlockClass || '';
+    document.getElementById('title-selector').value = config.titleSelector || '';
     document.getElementById('exclude-selectors').value =
       (config.excludeSelectors || []).join(', ');
   } else {
@@ -123,6 +125,7 @@ async function saveDomain(event) {
   const domain = document.getElementById('domain').value.trim();
   const rootSelector = document.getElementById('root-selector').value.trim();
   const codeBlockClass = document.getElementById('code-block-class').value.trim();
+  const titleSelector = document.getElementById('title-selector').value.trim();
   const excludeSelectorsText = document.getElementById('exclude-selectors').value.trim();
   const editIndex = document.getElementById('edit-index').value;
 
@@ -135,6 +138,7 @@ async function saveDomain(event) {
   const config = {};
   if (rootSelector) config.rootSelector = rootSelector;
   if (codeBlockClass) config.codeBlockClass = codeBlockClass;
+  if (titleSelector) config.titleSelector = titleSelector;
   if (excludeSelectors.length > 0) config.excludeSelectors = excludeSelectors;
 
   // If editing and domain changed, remove old entry
