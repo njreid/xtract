@@ -173,5 +173,8 @@ You'll know it's working when you see:
 
 The extension tries to upload the generated zip to `http://localhost:9809` before downloading.
 
+- **Mechanism**: The content script sends the zip file to the background script, which performs the upload. This avoids CORS issues.
 - **"Upload failed" toast**: This is normal if you don't have a server running on port 9809. It will fall back to standard download.
-- **Check Network tab**: You can see the POST request to `localhost:9809` in the Network tab of DevTools.
+- **Check Network tab**:
+    - **Content Script**: You won't see the upload request here (it's handled by background).
+    - **Service Worker**: You can see the request in the Service Worker's Network tab (inspect the extension service worker).

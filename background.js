@@ -52,3 +52,44 @@ async function extractPage(tabId) {
     console.error('Background: Error injecting content script:', error);
   }
 }
+
+// Handle messages from content script
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.action === 'upload_zip') {
+    uploadToLocalhost(message.filename, message.data)
+      .then(() => sendResponse({ success: true }))
+      .catch(error => sendResponse({ success: false, error: error.message }));
+    return true; // Keep message channel open for async response
+  }
+});
+
+async function uploadToLocalhost(filename, base64Data) {
+  try {
+    // Convert base64 to Blob
+    // In Service Workers, we might need to handle binary data carefully
+    // fetch can accept a Blob or FormData
+    
+    // Decode base64 string
+    const binaryString = atob(base64Data);
+    const bytes = new Uint8Array(binaryString.length);
+    for (let i = 0; i < binaryString.length; i++) {
+      bytes[i] = binaryString.charCodeAt(i);
+    }
+    const blob = new Blob([bytes], { type: 'application/zip' });
+
+    const formData = new FormData();
+    formData.append('file', blob, filename);
+
+    const response = await fetch('http://localhost:9809', {
+      method: 'POST',
+      body: formData
+    });
+
+    if (!response.ok) {
+      throw new Error(`Upload failed with status: ${response.status}`);
+    }
+  } catch (error) {
+    console.error('Background: Upload error:', error);
+    throw error;
+  }
+}

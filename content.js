@@ -329,23 +329,30 @@ async function generateZip(markdown, mediaFiles, pageTitle) {
     const zipBlob = await zip.generateAsync({ type: 'blob' });
     const filename = `${sanitizedTitle}.zip`;
 
-    // Try to upload to localhost:9809
+    // Try to upload to localhost:9809 via background script
     try {
       showToast('Uploading to localhost:9809...');
-      const formData = new FormData();
-      formData.append('file', zipBlob, filename);
 
-      const response = await fetch('http://localhost:9809', {
-        method: 'POST',
-        body: formData
+      // Convert blob to base64 for message passing
+      const base64Data = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(zipBlob);
       });
 
-      if (response.ok) {
+      const response = await chrome.runtime.sendMessage({
+        action: 'upload_zip',
+        filename: filename,
+        data: base64Data
+      });
+
+      if (response && response.success) {
         showToast('Uploaded to localhost:9809 successfully!');
         hideToast();
         return;
       } else {
-        console.warn('Upload failed with status:', response.status);
+        console.warn('Upload failed:', response ? response.error : 'Unknown error');
         showToast('Upload failed, falling back to download...');
       }
     } catch (uploadError) {
