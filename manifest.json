@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Xtract - Page to Markdown",
+  "name": "xtract: Page to Markdown",
   "version": "1.0.0",
   "description": "Extract web pages to markdown with media assets in a convenient zipfile",
   "permissions": [
@@ -21,8 +21,7 @@
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     },
-    "default_title": "Extract to Markdown",
-    "default_popup": "popup.html"
+    "default_title": "Extract to Markdown"
   },
   "options_page": "options.html",
   "commands": {

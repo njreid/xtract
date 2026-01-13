@@ -2,7 +2,7 @@
 
 .xtract-toast {
   position: fixed;
-  bottom: 20px;
+  top: 20px;
   right: 20px;
   background-color: #2c3e50;
   color: #ecf0f1;

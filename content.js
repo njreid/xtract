@@ -175,14 +175,36 @@ function postprocessMarkdown(markdown) {
 }
 
 // Convert DOM to markdown using dom-to-semantic-markdown
-function convertToMarkdown(element) {
+function convertToMarkdown(element, config = {}) {
   try {
     // Check if the library is loaded
     if (typeof htmlToSMD === 'undefined' || typeof htmlToSMD.convertElementToMarkdown === 'undefined') {
       throw new Error('dom-to-semantic-markdown library not loaded');
     }
 
-    const markdown = htmlToSMD.convertElementToMarkdown(element);
+    const options = {};
+
+    // Blockquote selector support
+    if (config.blockQuoteSelector) {
+      options.overrideElementProcessing = (childElement, opts) => {
+        try {
+          // Check if element matches the selector
+          // Note: Text nodes don't have matches()
+          if (childElement.nodeType === 1 && childElement.matches && childElement.matches(config.blockQuoteSelector)) {
+            console.log(`Matched blockquote selector: ${config.blockQuoteSelector}`);
+            return [{
+              type: 'blockquote',
+              content: htmlToSMD.htmlToMarkdownAST(childElement, opts)
+            }];
+          }
+        } catch (e) {
+           console.warn(`Invalid blockquote selector: ${config.blockQuoteSelector}`, e);
+        }
+        return undefined; // Continue default processing
+      };
+    }
+
+    const markdown = htmlToSMD.convertElementToMarkdown(element, options);
 
     // Post-process to replace placeholders with proper code block formatting
     const processed = postprocessMarkdown(markdown);
@@ -407,7 +429,7 @@ async function extractPage() {
     showToast('Converting to markdown...');
 
     // Convert to markdown
-    let markdown = convertToMarkdown(processed);
+    let markdown = convertToMarkdown(processed, config);
 
     // Collect media
     const { mediaFiles, markdown: updatedMarkdown } = await collectMedia(root, markdown);

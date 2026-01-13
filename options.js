@@ -2,10 +2,17 @@
 
 let currentDomains = {};
 
-// Load and display domain rules
-async function loadDomains() {
-  const result = await chrome.storage.sync.get(['domains']);
+// Load and display settings and domain rules
+async function loadSettings() {
+  const result = await chrome.storage.sync.get(['domains', 'uploadUrl']);
   currentDomains = result.domains || {};
+  
+  // Set upload URL
+  const uploadUrlInput = document.getElementById('upload-url');
+  if (uploadUrlInput) {
+    uploadUrlInput.value = result.uploadUrl || 'http://localhost:9809';
+  }
+
   renderDomainList();
 }
 
@@ -37,6 +44,7 @@ function renderDomainList() {
     const detailsParts = [];
     if (config.rootSelector) detailsParts.push(`Root: ${config.rootSelector}`);
     if (config.codeBlockSelector) detailsParts.push(`Code: ${config.codeBlockSelector}`);
+    if (config.blockQuoteSelector) detailsParts.push(`Quote: ${config.blockQuoteSelector}`);
     if (config.titleSelector) detailsParts.push(`Title: ${config.titleSelector}`);
     if (config.excludeSelectors && config.excludeSelectors.length > 0) {
       detailsParts.push(`Excludes: ${config.excludeSelectors.length} selector(s)`);
@@ -82,6 +90,7 @@ function showForm(isEdit = false, domain = null) {
     document.getElementById('domain').value = domain;
     document.getElementById('root-selector').value = config.rootSelector || '';
     document.getElementById('code-block-selector').value = config.codeBlockSelector || '';
+    document.getElementById('blockquote-selector').value = config.blockQuoteSelector || '';
     document.getElementById('title-selector').value = config.titleSelector || '';
     document.getElementById('exclude-selectors').value =
       (config.excludeSelectors || []).join(', ');
@@ -125,6 +134,7 @@ async function saveDomain(event) {
   const domain = document.getElementById('domain').value.trim();
   const rootSelector = document.getElementById('root-selector').value.trim();
   const codeBlockSelector = document.getElementById('code-block-selector').value.trim();
+  const blockQuoteSelector = document.getElementById('blockquote-selector').value.trim();
   const titleSelector = document.getElementById('title-selector').value.trim();
   const excludeSelectorsText = document.getElementById('exclude-selectors').value.trim();
   const editIndex = document.getElementById('edit-index').value;
@@ -138,6 +148,7 @@ async function saveDomain(event) {
   const config = {};
   if (rootSelector) config.rootSelector = rootSelector;
   if (codeBlockSelector) config.codeBlockSelector = codeBlockSelector;
+  if (blockQuoteSelector) config.blockQuoteSelector = blockQuoteSelector;
   if (titleSelector) config.titleSelector = titleSelector;
   if (excludeSelectors.length > 0) config.excludeSelectors = excludeSelectors;
 
@@ -157,6 +168,17 @@ async function saveDomain(event) {
   loadDomains();
 }
 
+// Save general settings
+async function saveGeneralSettings(event) {
+  event.preventDefault();
+  
+  const uploadUrl = document.getElementById('upload-url').value.trim();
+  
+  await chrome.storage.sync.set({ uploadUrl });
+  
+  showMessage('Settings saved successfully');
+}
+
 // Show a temporary message
 function showMessage(text) {
   const messageEl = document.getElementById('message');
@@ -171,7 +193,12 @@ function showMessage(text) {
 
 // Initialize event listeners
 document.addEventListener('DOMContentLoaded', () => {
-  loadDomains();
+  loadSettings();
+
+  const generalForm = document.getElementById('general-settings-form');
+  if (generalForm) {
+    generalForm.addEventListener('submit', saveGeneralSettings);
+  }
 
   document.getElementById('add-domain-btn').addEventListener('click', () => {
     showForm(false);

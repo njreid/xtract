@@ -1,6 +1,6 @@
-# Xtract - Page to Markdown Extractor
+# xtract - Page to Markdown Extractor Extension
 
-A Chrome extension that extracts web pages to markdown format with all media assets bundled in a convenient zipfile.
+A Chrome extension that extracts web pages to markdown format with all media assets bundled in a convenient zipfile. Domain specific rules allow some customization of which DOM node(s) are extracted.
 
 ## Features
 
@@ -9,6 +9,7 @@ A Chrome extension that extracts web pages to markdown format with all media ass
 - Per-domain extraction rules (customize root selector, code block classes, exclude elements)
 - Progress toast showing extraction status
 - Two ways to trigger: toolbar icon or keyboard shortcut (Ctrl+Shift+E / Cmd+Shift+E on Mac)
+- Automatic upload to localhost:9809 (with fallback to download)
 
 ## Installation
 
@@ -23,14 +24,15 @@ A Chrome extension that extracts web pages to markdown format with all media ass
 ### Basic Extraction
 
 1. Navigate to any web page
-2. Click the Xtract icon in the toolbar OR press `Ctrl+Shift+E` (Windows/Linux) or `Cmd+Shift+E` (Mac)
+2. Click the xtract icon in the toolbar OR press `Ctrl+Shift+E` (Windows/Linux) or `Cmd+Shift+E` (Mac)
 3. Click "Extract Current Page" in the popup
 4. Watch the progress toast in the bottom-right corner
-5. A zip file will download automatically when complete
+5. A zip file will be uploaded to localhost:9809 (if available) or downloaded automatically
 
 ### Default Behavior
 
 By default, the extension:
+
 - Looks for a DOM element with `id="chat-history"` as the root
 - Falls back to common selectors: `main`, `article`, `[role="main"]`, `.content`
 - Converts `.code-block` divs to triple-backtick code blocks
@@ -46,13 +48,15 @@ By default, the extension:
    - **Domain**: The hostname to match (e.g., `example.com`, `*.github.com`)
    - **Root Selector**: CSS selector for the extraction root (default: `#chat-history`)
    - **Code Block Class**: CSS class for code blocks (default: `code-block`)
+   - **Blockquote Selector**: CSS selector for elements to be rendered as blockquotes (optional)
    - **Exclude Selectors**: Comma-separated CSS selectors to exclude (e.g., `.ad, .sidebar`)
 5. Click "Save Rule"
 
 ### Example Domain Configurations
 
 **For GitHub:**
-```
+
+```text
 Domain: github.com
 Root Selector: .repository-content
 Code Block Class: highlight
@@ -60,7 +64,8 @@ Exclude Selectors: .header, .footer, .sidebar
 ```
 
 **For documentation sites:**
-```
+
+```text
 Domain: docs.example.com
 Root Selector: article
 Code Block Class: code-block
@@ -69,7 +74,7 @@ Exclude Selectors: .navigation, .table-of-contents
 
 ## File Structure
 
-```
+```text
 xtract/
 ├── manifest.json           # Extension configuration
 ├── background.js           # Service worker (keyboard shortcut handler)
@@ -104,8 +109,18 @@ xtract/
 Media files are renamed to: `<idx>_<lowercase_original_filename>.<fileext>`
 
 Examples:
+
 - `https://example.com/IMG_2024.PNG` → `0_img_2024.png`
 - `https://cdn.com/user-avatar.jpg?v=2` → `1_user-avatar.jpg`
+
+## Localhost Integration
+
+To support automated workflows, the extension attempts to upload the generated ZIP file to `http://localhost:9809` immediately after extraction.
+
+- **Success**: If a server is listening on port 9809 and accepts the POST request, the ZIP is uploaded, and no file download prompt appears.
+- **Fallback**: If the upload fails (e.g., no server running), the extension automatically falls back to the standard browser download behavior.
+
+This is useful for piping extracted content directly into other local tools or scripts.
 
 ## Limitations
 
@@ -147,21 +162,29 @@ curl -o lib/jszip.min.js https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jsz
 7. Test keyboard shortcut (Ctrl+Shift+E)
 8. Test options page (add/edit/delete domain rules)
 
+## Library Attribution
+
+This extension uses the [dom-to-semantic-markdown](https://github.com/romansky/dom-to-semantic-markdown) library for converting HTML to Markdown. This library allows for robust and semantic markdown generation, including support for custom node rendering which powers the "Blockquote Selector" feature.
+
 ## Troubleshooting
 
 **Extension doesn't inject:**
+
 - Check that you have permissions for the page (some Chrome internal pages are blocked)
 - Check the browser console for errors
 
 **Zip doesn't download:**
+
 - Check Chrome's download settings
 - Look for errors in the toast notification
 
 **Media files missing:**
+
 - Check browser console for CORS errors
 - Some sites block external requests for media
 
 **Wrong content extracted:**
+
 - Configure a domain-specific rule with the correct root selector
 - Use browser DevTools to find the right CSS selector for your content
 

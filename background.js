@@ -1,17 +1,37 @@
 // Background service worker for Xtract extension
 
-// Note: Toolbar icon click is handled by popup.html
-// This service worker only handles the keyboard shortcut
+// Handle toolbar icon click
+chrome.action.onClicked.addListener((tab) => {
+  if (tab.id) {
+    checkAndExtract(tab);
+  }
+});
 
 // Handle keyboard shortcut
 chrome.commands.onCommand.addListener(async (command) => {
   if (command === 'extract-page') {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (tab.id) {
-      await extractPage(tab.id);
+    if (tab && tab.id) {
+      checkAndExtract(tab);
     }
   }
 });
+
+// Check tab URL and trigger extraction
+async function checkAndExtract(tab) {
+  // Check if URL is restricted
+  if (tab.url && (
+    tab.url.startsWith('chrome://') ||
+    tab.url.startsWith('chrome-extension://') ||
+    tab.url.startsWith('edge://') ||
+    tab.url.startsWith('about:')
+  )) {
+    console.warn('Cannot extract from browser internal pages');
+    return;
+  }
+  
+  await extractPage(tab.id);
+}
 
 // Function to inject content script and trigger extraction
 async function extractPage(tabId) {
@@ -65,6 +85,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 async function uploadToLocalhost(filename, base64Data) {
   try {
+    // Get configured upload URL
+    const config = await chrome.storage.sync.get(['uploadUrl']);
+    const uploadUrl = config.uploadUrl || 'http://localhost:9809';
+
     // Convert base64 to Blob
     // In Service Workers, we might need to handle binary data carefully
     // fetch can accept a Blob or FormData
@@ -80,13 +104,15 @@ async function uploadToLocalhost(filename, base64Data) {
     const formData = new FormData();
     formData.append('file', blob, filename);
 
-    const response = await fetch('http://localhost:9809', {
+    console.log(`Background: Uploading to ${uploadUrl}...`);
+    const response = await fetch(uploadUrl, {
       method: 'POST',
       body: formData
     });
 
     if (!response.ok) {
-      throw new Error(`Upload failed with status: ${response.status}`);
+      const errorText = await response.text();
+      throw new Error(`Upload failed with status: ${response.status}. Response: ${errorText}`);
     }
   } catch (error) {
     console.error('Background: Upload error:', error);
